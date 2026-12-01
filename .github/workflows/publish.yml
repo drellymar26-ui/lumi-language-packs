@@ -2,6 +2,10 @@ name: Publish language pack
 on:
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: Build only; upload the files as a workflow artifact and publish nothing
+        type: boolean
+        default: false
       pack:
         description: Pack to build and publish
         type: choice
@@ -82,6 +86,11 @@ jobs:
           (o/'meta.txt').unlink();print(json.dumps(man,ensure_ascii=False,indent=2))
           PY
         env: { PACK: "${{ inputs.pack }}", CONVERTER_REV: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && 'lumi-ia-learning-studio@82f207a' || format('lumi-language-packs@{0}', github.sha) }}", APPROVED_ON: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && '30 Nov 2026' || '1 Dec 2026 (chat authorization)' }}", RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }
+      - name: Keep the build for inspection (dry run)
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with: { name: "dry-run-${{ inputs.pack }}", path: out, retention-days: 3 }
       - name: Publish release
+        if: ${{ !inputs.dry_run }}
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "${{ inputs.pack }}" out/lexicon.sqlite out/LICENSE.txt out/manifest.json out/ATTRIBUTION.md $(ls out/CITATION.bib 2>/dev/null) --title "${{ inputs.pack }}" --notes-file out/ATTRIBUTION.md
