@@ -1,0 +1,22 @@
+name: Probe source archive
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: HTTPS URL of a source archive (clarin-pl.eu or sgjp.pl only)
+        required: true
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download, hash and describe (nothing is published)
+        env: { URL: "${{ inputs.url }}" }
+        run: |
+          set -euo pipefail
+          case "$URL" in https://clarin-pl.eu/*|https://sgjp.pl/*|http://sgjp.pl/*) ;; *) echo "host not allowed"; exit 1;; esac
+          mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
+          curl --fail --location --proto '=https' --max-filesize 134217728 -o src.bin "$URL" || curl --fail --location --max-filesize 134217728 -o src.bin "$URL"
+          ls -l src.bin; sha256sum src.bin; file src.bin
+          if gzip -t src.bin 2>/dev/null; then zcat src.bin | head -n 12; echo lines: $(zcat src.bin | wc -l); echo "tags:"; zcat src.bin | cut -f3 | cut -d: -f1 | sort | uniq -c | sort -rn | head -30; echo "4th column samples:"; zcat src.bin | cut -f4 | sort | uniq -c | sort -rn | head -15; fi
