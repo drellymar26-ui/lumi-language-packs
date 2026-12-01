@@ -5,7 +5,7 @@ on:
       pack:
         description: Pack to build and publish
         type: choice
-        options: [en-us-wordnet-3.0, pl-pl-plwordnet-5.0]
+        options: [en-us-wordnet-3.0, pl-pl-plwordnet-5.0, es-es-mcr-omw-2.0, it-it-multiwordnet-omw-2.0, fr-fr-wolf-omw-2.0, zh-cn-cow-omw-2.0, ja-jp-jwn-omw-2.0, de-de-odenet-1.4]
 permissions:
   contents: write
 concurrency:
@@ -44,6 +44,22 @@ jobs:
           open(sys.argv[2],'w',encoding='utf-8').write('plWordNet license (text extracted unmodified from https://clarin-pl.eu/license/plwordnet)\n\n'+text+'\n')
           PY
           printf '%s\n' pl-PL 5.0 wnlmf-v1 'plWordNet 5.0 (WN-LMF)' 'Wrocław University of Science and Technology / CLARIN-PL' 'https://clarin-pl.eu/license/plwordnet' 'https://hdl.handle.net/11321/1019' > out/meta.txt
+      - name: Build WN-LMF pack (es, it, fr, zh, ja, de)
+        if: inputs.pack != 'en-us-wordnet-3.0' && inputs.pack != 'pl-pl-plwordnet-5.0'
+        run: |
+          case "${{ inputs.pack }}" in
+            es-es-mcr-omw-2.0) KEY=es-ES; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-es-2.0.tar.xz'; SRC='Spanish WordNet / MCR 3.0 (via Open Multilingual Wordnet 2.0)'; RH='Universitat Politècnica de Catalunya (MCR)'; LIC='https://creativecommons.org/licenses/by/3.0/' ;;
+            it-it-multiwordnet-omw-2.0) KEY=it-IT; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-it-2.0.tar.xz'; SRC='MultiWordNet (via Open Multilingual Wordnet 2.0)'; RH='Fondazione Bruno Kessler (MultiWordNet)'; LIC='https://creativecommons.org/licenses/by/3.0/' ;;
+            fr-fr-wolf-omw-2.0) KEY=fr-FR; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-fr-2.0.tar.xz'; SRC='WOLF, Wordnet Libre du Français (via Open Multilingual Wordnet 2.0)'; RH='Inria (WOLF)'; LIC='https://cecill.info/licences/Licence_CeCILL-C_V1-en.html' ;;
+            zh-cn-cow-omw-2.0) KEY=zh-CN; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-cmn-2.0.tar.xz'; SRC='Chinese Open Wordnet (via Open Multilingual Wordnet 2.0)'; RH='Francis Bond and Shan Wang'; LIC='See LICENSE.txt (Chinese Open Wordnet license)' ;;
+            ja-jp-jwn-omw-2.0) KEY=ja-JP; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-ja-2.0.tar.xz'; SRC='Japanese Wordnet (via Open Multilingual Wordnet 2.0)'; RH='National Institute of Information and Communications Technology (NICT)'; LIC='See LICENSE.txt (Japanese Wordnet license)' ;;
+            de-de-odenet-1.4) KEY=de-DE; V=1.4; URL='https://github.com/hdaSprachtechnologie/odenet/releases/download/v1.4/odenet-1.4.tar.xz'; SRC='OdeNet 1.4 (Open German WordNet)'; RH='Darmstadt University of Applied Sciences'; LIC='https://creativecommons.org/licenses/by-sa/4.0/' ;;
+          esac
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-time 300 --max-filesize 33554432 "$URL" -o "$RUNNER_TEMP/src.tar.xz"
+          python3 converters/omw_pack.py "$KEY" "$RUNNER_TEMP/src.tar.xz" "$RUNNER_TEMP/build"
+          mkdir -p out && cp "$RUNNER_TEMP/build/lexicon.sqlite" "$RUNNER_TEMP/build/LICENSE.txt" out/
+          if [ -f "$RUNNER_TEMP/build/CITATION.bib" ]; then cp "$RUNNER_TEMP/build/CITATION.bib" out/; fi
+          printf '%s\n' "$KEY" "$V" wnlmf-v1 "$SRC" "$RH" "$LIC" "$URL" > out/meta.txt
       - name: Write manifest and attribution
         run: |
           python3 - <<'PY'
@@ -52,12 +68,12 @@ jobs:
           ev=lambda p:{'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
           man={'format':'lumi-language-pack-v1','id':os.environ['PACK'],'locale':m[0],'version':m[1],'schema':m[2],'source':m[3],'rightsHolder':m[4],'license':m[5],'sourceUrl':m[6],
                'database':{'file':'lexicon.sqlite',**ev(o/'lexicon.sqlite')},'licenseFile':{'file':'LICENSE.txt',**ev(o/'LICENSE.txt')},
-               'converterRevision':'lumi-ia-learning-studio@82f207a','buildRun':os.environ['RUN_URL'],'approvedBy':'Andrés (owner), 30 Nov 2026'}
+               'converterRevision':os.environ.get('CONVERTER_REV','lumi-ia-learning-studio@82f207a'),'buildRun':os.environ['RUN_URL'],'approvedBy':'Andrés (owner), '+os.environ.get('APPROVED_ON','30 Nov 2026')}
           (o/'manifest.json').write_text(json.dumps(man,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-          (o/'ATTRIBUTION.md').write_text(f"# {m[3]}\n\nData © {m[4]}. Redistributed unmodified in content by LUMI under the original license in LICENSE.txt ({m[5]}). Converted to SQLite for offline lookup; no endorsement by the rights holder is implied.\n",encoding='utf-8')
+          (o/'ATTRIBUTION.md').write_text(f"# {m[3]}\n\nData © {m[4]}. Redistributed unmodified in content by LUMI under the original license in LICENSE.txt ({m[5]}). Converted to SQLite for offline lookup; no endorsement by the rights holder is implied.\n"+('\nShare-alike: this database is an adaptation and is distributed under the same license as the source.\n' if m[5].endswith(('by-sa/4.0/','Licence_CeCILL-C_V1-en.html')) else ''),encoding='utf-8')
           (o/'meta.txt').unlink();print(json.dumps(man,ensure_ascii=False,indent=2))
           PY
-        env: { PACK: "${{ inputs.pack }}", RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }
+        env: { PACK: "${{ inputs.pack }}", CONVERTER_REV: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && 'lumi-ia-learning-studio@82f207a' || format('lumi-language-packs@{0}', github.sha) }}", APPROVED_ON: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && '30 Nov 2026' || '1 Dec 2026 (chat authorization)' }}", RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "${{ inputs.pack }}" out/lexicon.sqlite out/LICENSE.txt out/manifest.json out/ATTRIBUTION.md --title "${{ inputs.pack }}" --notes-file out/ATTRIBUTION.md
+        run: gh release create "${{ inputs.pack }}" out/lexicon.sqlite out/LICENSE.txt out/manifest.json out/ATTRIBUTION.md $(ls out/CITATION.bib 2>/dev/null) --title "${{ inputs.pack }}" --notes-file out/ATTRIBUTION.md
