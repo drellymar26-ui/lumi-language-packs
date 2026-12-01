@@ -13,7 +13,7 @@ positive degree only. Nothing is rewritten: every kept row is a source row.
 import gzip, hashlib, json, pathlib, re, sqlite3, sys
 
 DROP_QUALIFIERS = {'daw.', 'rzad.', 'przest.', 'gwar.', 'wulg.', 'indyw.'}
-DROP_CLASSES = {'ppas', 'pact', 'pcon', 'pant', 'pacta', 'ger', 'adjp', 'adja', 'depr', 'cond', 'brev', 'frag'}
+DROP_CLASSES = {'ppas', 'pact', 'pcon', 'pant', 'pacta', 'ger', 'adjp', 'adja', 'depr', 'cond', 'brev', 'frag', 'praet', 'impt', 'imps'}
 KEEP_CATEGORY = {'', 'nazwa pospolita'}
 
 
@@ -36,7 +36,7 @@ def keep(form, lemma, tag, category, qualifiers):
         return False
     if pos == 'adj' and not tag.endswith(':pos'):
         return False
-    return bool(form.strip() and lemma.strip())
+    return bool(form.strip() and lemma.strip()) and not re.search(r'[|\n]', form + lemma)
 
 
 def header(path):
@@ -60,7 +60,7 @@ def main(source, out):
     if db_path.exists():
         db_path.unlink()
     seen, total, kept = set(), 0, 0
-    tags, lemmas, entries = {}, {}, []
+    tags, lemmas, paradigms, index = {}, {}, {}, set()
     for form, lemma, tag, category, qualifiers in rows(source):
         total += 1
         if not keep(form, lemma, tag, category, qualifiers):
@@ -72,7 +72,8 @@ def main(source, out):
         seen.add(key)
         tag_id = tags.setdefault(tag, len(tags) + 1)
         lemma_id = lemmas.setdefault((lemma, pos), len(lemmas) + 1)
-        entries.append((form, lemma_id, tag_id))
+        paradigms.setdefault(lemma_id, []).append('%d:%s' % (tag_id, form))
+        index.add((form, lemma_id))
         kept += 1
     seen = None
     db = sqlite3.connect(db_path)
@@ -80,17 +81,17 @@ def main(source, out):
 PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA page_size=4096;
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE tag(id INTEGER PRIMARY KEY, tag TEXT NOT NULL UNIQUE);
-CREATE TABLE lemma(id INTEGER PRIMARY KEY, lemma TEXT NOT NULL, pos TEXT NOT NULL);
-CREATE TABLE form(form TEXT NOT NULL, lemma_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY(form, lemma_id, tag_id)) WITHOUT ROWID;
-CREATE TABLE lemma_form(lemma_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, form TEXT NOT NULL, PRIMARY KEY(lemma_id, tag_id, form)) WITHOUT ROWID;
+-- forms: "<tag id>:<form>" entries joined by "|" (the first ":" separates the tag id)
+CREATE TABLE lemma(id INTEGER PRIMARY KEY, lemma TEXT NOT NULL, pos TEXT NOT NULL, forms TEXT NOT NULL);
+CREATE TABLE form_index(form TEXT NOT NULL, lemma_id INTEGER NOT NULL, PRIMARY KEY(form, lemma_id)) WITHOUT ROWID;
 ''')
     db.executemany('INSERT INTO tag VALUES(?,?)', [(i, t) for t, i in tags.items()])
-    db.executemany('INSERT INTO lemma VALUES(?,?,?)', [(i, l, p) for (l, p), i in lemmas.items()])
-    db.executemany('INSERT INTO form VALUES(?,?,?)', entries)
-    db.executemany('INSERT INTO lemma_form VALUES(?,?,?)', [(l, t, f) for f, l, t in entries])
+    db.executemany('INSERT INTO lemma VALUES(?,?,?,?)', [(i, l, p, '|'.join(paradigms[i])) for (l, p), i in lemmas.items()])
+    db.executemany('INSERT INTO form_index VALUES(?,?)', sorted(index))
     db.execute('CREATE INDEX lemma_text ON lemma(lemma)')
     meta = {'schema': 'morph-v1', 'source': 'PoliMorf 2018-07-22', 'language': 'pl-PL', 'rows': str(kept),
-            'filter': 'common vocabulary; contemporary forms; adjectives in the positive degree; no participles, conditionals, abbreviations'}
+            'formsEncoding': 'lemma.forms = tagId:form joined by |',
+            'filter': 'common vocabulary; contemporary forms; adjectives in the positive degree; no participles, past-tense and imperative verb forms, conditionals, abbreviations'}
     db.executemany('INSERT INTO meta VALUES(?,?)', list(meta.items()))
     db.commit(); db.execute('VACUUM'); db.close()
     (out / 'LICENSE.txt').write_text(header(source), encoding='utf-8')
