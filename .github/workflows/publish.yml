@@ -5,7 +5,7 @@ on:
       pack:
         description: Pack to build and publish
         type: choice
-        options: [en-us-wordnet-3.0, pl-pl-plwordnet-5.0, es-es-mcr-omw-2.0, it-it-multiwordnet-omw-2.0, fr-fr-wolf-omw-2.0, zh-cn-cow-omw-2.0, ja-jp-jwn-omw-2.0, de-de-odenet-1.4]
+        options: [en-us-wordnet-3.0, pl-pl-plwordnet-5.0, es-es-mcr-omw-2.0, it-it-multiwordnet-omw-2.0, fr-fr-wolf-omw-2.0, zh-cn-cow-omw-2.0, ja-jp-jwn-omw-2.0, de-de-odenet-1.4, pl-pl-polimorf-2018.07.22]
 permissions:
   contents: write
 concurrency:
@@ -60,6 +60,14 @@ jobs:
           mkdir -p out && cp "$RUNNER_TEMP/build/lexicon.sqlite" "$RUNNER_TEMP/build/LICENSE.txt" out/
           if [ -f "$RUNNER_TEMP/build/CITATION.bib" ]; then cp "$RUNNER_TEMP/build/CITATION.bib" out/; fi
           printf '%s\n' "$KEY" "$V" wnlmf-v1 "$SRC" "$RH" "$LIC" "$URL" > out/meta.txt
+      - name: Build Polish grammar pack (PoliMorf 2018-07-22)
+        if: inputs.pack == 'pl-pl-polimorf-2018.07.22'
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-time 300 --max-filesize 52428800 'https://clarin-pl.eu/dspace/bitstream/handle/11321/577/polimorf-20180722.tab.gz' -o "$RUNNER_TEMP/src.tab.gz"
+          echo "2b1f07224c434c8710def382d497cf8221d5764e8d683d2ad34242810ab72746  $RUNNER_TEMP/src.tab.gz" | sha256sum -c -
+          python3 -I converters/polimorf_pack.py "$RUNNER_TEMP/src.tab.gz" "$RUNNER_TEMP/build"
+          mkdir -p out && cp "$RUNNER_TEMP/build/lexicon.sqlite" "$RUNNER_TEMP/build/LICENSE.txt" "$RUNNER_TEMP/build/CITATION.bib" "$RUNNER_TEMP/build/conversion.json" out/
+          printf '%s\n' pl-PL 2018.07.22 morph-v1 'PoliMorf 2018-07-22 (grammar subset)' 'Institute of Computer Science, Polish Academy of Sciences (IPI PAN)' 'https://opensource.org/licenses/BSD-2-Clause' 'https://clarin-pl.eu/dspace/handle/11321/577' > out/meta.txt
       - name: Write manifest and attribution
         run: |
           python3 - <<'PY'
@@ -70,7 +78,7 @@ jobs:
                'database':{'file':'lexicon.sqlite',**ev(o/'lexicon.sqlite')},'licenseFile':{'file':'LICENSE.txt',**ev(o/'LICENSE.txt')},
                'converterRevision':os.environ.get('CONVERTER_REV','lumi-ia-learning-studio@82f207a'),'buildRun':os.environ['RUN_URL'],'approvedBy':'Andrés (owner), '+os.environ.get('APPROVED_ON','30 Nov 2026')}
           (o/'manifest.json').write_text(json.dumps(man,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-          (o/'ATTRIBUTION.md').write_text(f"# {m[3]}\n\nData © {m[4]}. Redistributed unmodified in content by LUMI under the original license in LICENSE.txt ({m[5]}). Converted to SQLite for offline lookup; no endorsement by the rights holder is implied.\n"+('\nShare-alike: this database is an adaptation and is distributed under the same license as the source.\n' if m[5].endswith(('by-sa/4.0/','Licence_CeCILL-C_V1-en.html')) else ''),encoding='utf-8')
+          (o/'ATTRIBUTION.md').write_text(f"# {m[3]}\n\nData © {m[4]}. Redistributed by LUMI (a filtered subset when the source name says so; no row is rewritten) under the original license in LICENSE.txt ({m[5]}). Converted to SQLite for offline lookup; no endorsement by the rights holder is implied.\n"+('\nShare-alike: this database is an adaptation and is distributed under the same license as the source.\n' if m[5].endswith(('by-sa/4.0/','Licence_CeCILL-C_V1-en.html')) else ''),encoding='utf-8')
           (o/'meta.txt').unlink();print(json.dumps(man,ensure_ascii=False,indent=2))
           PY
         env: { PACK: "${{ inputs.pack }}", CONVERTER_REV: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && 'lumi-ia-learning-studio@82f207a' || format('lumi-language-packs@{0}', github.sha) }}", APPROVED_ON: "${{ (inputs.pack == 'en-us-wordnet-3.0' || inputs.pack == 'pl-pl-plwordnet-5.0') && '30 Nov 2026' || '1 Dec 2026 (chat authorization)' }}", RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }
