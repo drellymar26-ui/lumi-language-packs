@@ -49,7 +49,7 @@ jobs:
           PY
           printf '%s\n' pl-PL 5.0 wnlmf-v1 'plWordNet 5.0 (WN-LMF)' 'Wrocław University of Science and Technology / CLARIN-PL' 'https://clarin-pl.eu/license/plwordnet' 'https://hdl.handle.net/11321/1019' > out/meta.txt
       - name: Build WN-LMF pack (es, it, fr, zh, ja, de)
-        if: inputs.pack != 'en-us-wordnet-3.0' && inputs.pack != 'pl-pl-plwordnet-5.0'
+        if: inputs.pack != 'en-us-wordnet-3.0' && inputs.pack != 'pl-pl-plwordnet-5.0' && inputs.pack != 'pl-pl-polimorf-2018.07.22'
         run: |
           case "${{ inputs.pack }}" in
             es-es-mcr-omw-2.0) KEY=es-ES; V=2.0; URL='https://github.com/omwn/omw-data/releases/download/v2.0/omw-es-2.0.tar.xz'; SRC='Spanish WordNet / MCR 3.0 (via Open Multilingual Wordnet 2.0)'; RH='Universitat Politècnica de Catalunya (MCR)'; LIC='https://creativecommons.org/licenses/by/3.0/' ;;
