@@ -19,4 +19,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/probe" && cd "$RUNNER_TEMP/probe"
           curl --fail --location --proto '=https' --max-filesize 134217728 -o src.bin "$URL" || curl --fail --location --max-filesize 134217728 -o src.bin "$URL"
           ls -l src.bin; sha256sum src.bin; file src.bin
-          if gzip -t src.bin 2>/dev/null; then zcat src.bin | head -n 12; echo lines: $(zcat src.bin | wc -l); echo "tags:"; zcat src.bin | cut -f3 | cut -d: -f1 | sort | uniq -c | sort -rn | head -30; echo "4th column samples:"; zcat src.bin | cut -f4 | sort | uniq -c | sort -rn | head -15; fi
+          if gzip -t src.bin 2>/dev/null; then
+            zcat src.bin > all.tab
+            grep -n '^#' all.tab | tail -n 30 || true
+            grep -v '^#' all.tab > body.tab || true
+            head -n 8 body.tab || true
+            echo "rows: $(wc -l < body.tab)"
+            echo "columns:"; awk -F'\t' '{print NF}' body.tab | sort | uniq -c
+            echo "tag classes:"; cut -f3 body.tab | cut -d: -f1 | sort | uniq -c | sort -rn | head -30
+            echo "4th column:"; cut -f4 body.tab | sort | uniq -c | sort -rn | head -15
+            echo "5th column:"; cut -f5 body.tab | sort | uniq -c | sort -rn | head -10
+            echo "samples:"; grep -P '^(mamę|tata|siostrę|moja|dom)\t' body.tab | head -20 || true
+          fi
