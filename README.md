@@ -19,6 +19,7 @@ Los datos pertenecen a sus titulares y se distribuyen bajo sus licencias origina
 | `zh-cn-cow-omw-2.0` | Chinese Open Wordnet vía OMW 2.0 — F. Bond y S. Wang | licencia tipo WordNet (ver LICENSE.txt) |
 | `ja-jp-jwn-omw-2.0` | Japanese Wordnet vía OMW 2.0 — NICT | licencia tipo WordNet (ver LICENSE.txt) |
 | `de-de-odenet-1.4` | OdeNet 1.4 — Darmstadt University of Applied Sciences | CC BY-SA 4.0 |
+| `pl-pl-polimorf-2018.07.22` | PoliMorf 2018-07-22 (Polish grammar, subset) — IPI PAN | BSD 2-Clause |
 
 Los paquetes se generan con *Actions → Publish language pack*, que descarga la fuente oficial, verifica su huella, convierte y publica. Un release existente nunca se sobrescribe.
 
